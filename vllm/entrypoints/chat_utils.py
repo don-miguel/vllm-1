@@ -1463,7 +1463,35 @@ def _parse_chat_message_content(
                 "tool_calls" in parsed_msg
                 and parsed_msg["tool_calls"] is not None
             ):
-                result_msg["tool_calls"] = list(parsed_msg["tool_calls"])
+                tool_calls_value = parsed_msg["tool_calls"]
+
+                # Tolerate clients that send tool_calls as a JSON string by
+                # attempting to parse it. If parsing fails, fall back to the
+                # original behavior for iterables.
+                coerced_tool_calls = None
+
+                if isinstance(tool_calls_value, str):
+                    try:
+                        loaded = json.loads(tool_calls_value)
+                        if isinstance(loaded, dict):
+                            coerced_tool_calls = [loaded]
+                        elif isinstance(loaded, list):
+                            coerced_tool_calls = loaded
+                    except Exception:
+                        # Heuristic: try replacing single quotes if present
+                        try:
+                            loaded = json.loads(tool_calls_value.replace("'", '"'))
+                            if isinstance(loaded, dict):
+                                coerced_tool_calls = [loaded]
+                            elif isinstance(loaded, list):
+                                coerced_tool_calls = loaded
+                        except Exception:
+                            coerced_tool_calls = None
+                elif isinstance(tool_calls_value, Iterable):
+                    coerced_tool_calls = list(tool_calls_value)
+
+                if coerced_tool_calls is not None:
+                    result_msg["tool_calls"] = coerced_tool_calls
         elif role == "tool":
             parsed_msg = _ToolParser(message)
             if "tool_call_id" in parsed_msg:

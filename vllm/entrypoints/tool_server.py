@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from openai_harmony import ToolDescription, ToolNamespaceConfig
 
-from vllm.entrypoints.tool import HarmonyBrowserTool, HarmonyPythonTool, Tool
+from vllm.entrypoints.tool import (HarmonyBrowserTool,
+                                   HarmonyExaMCPBrowserTool,
+                                   HarmonyPythonTool, Tool)
 from vllm.logger import init_logger
 
 logger = init_logger(__name__)
@@ -131,6 +133,7 @@ class MCPToolServer(ToolServer):
                 ],
             )
             self.harmony_tool_descriptions[tool_from_mcp.name] = tool_from_mcp
+            logger.info(f"tool_from_mcp: {tool_from_mcp}")
             if tool_from_mcp.name not in self.urls:
                 self.urls[tool_from_mcp.name] = url
             else:
@@ -138,7 +141,7 @@ class MCPToolServer(ToolServer):
                     "Tool %s already exists. Ignoring duplicate tool server %s",
                     tool_from_mcp.name, url)
         logger.info("MCPToolServer initialized with tools: %s",
-                    list(self.harmony_tool_descriptions.keys()))
+                    list(self.harmony_tool_descriptions))
 
     def has_tool(self, tool_name: str):
         return tool_name in self.harmony_tool_descriptions
@@ -172,7 +175,9 @@ class DemoToolServer(ToolServer):
         self.tools: dict[str, Tool] = {}
 
     async def init_and_validate(self):
-        browser_tool = HarmonyBrowserTool()
+        # Prefer Exa MCP-backed browser if available; otherwise fallback
+        exa_mcp_browser = HarmonyExaMCPBrowserTool()
+        browser_tool = exa_mcp_browser if exa_mcp_browser.enabled else HarmonyBrowserTool()
         python_tool = HarmonyPythonTool()
         await python_tool.validate()
         if browser_tool.enabled:
